@@ -2,7 +2,6 @@ from datetime import datetime
 from app.database import SessionLocal
 from app.models import CallQueue, CallAttempt
 
-
 def process_queue():
     db = SessionLocal()
 

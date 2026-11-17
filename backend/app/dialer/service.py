@@ -1,4 +1,4 @@
-
+﻿
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
@@ -98,10 +98,12 @@ def _initiate_attempt(queue_item, attempt, db):
             queue_id=queue_item.id,
             attempt_id=attempt.id
         )
+
     except Exception as exc:
         # An exception may happen after the provider accepted the request.
         # Do not automatically retry an uncertain provider outcome.
         now = _utcnow()
+
         attempt.status = "failed"
         attempt.failure_reason = (
             f"Telephony initiation outcome uncertain: {str(exc)}"
@@ -137,6 +139,7 @@ def _initiate_attempt(queue_item, attempt, db):
 
     if not call.get("success"):
         now = _utcnow()
+
         attempt.status = "failed"
         attempt.failure_reason = call.get("message")
         attempt.ended_at = now
@@ -178,6 +181,31 @@ def _initiate_attempt(queue_item, attempt, db):
     db.commit()
     db.refresh(attempt)
 
+    # MOCK MODE:
+    # A mock call is only a simulation, not an actual customer conversation.
+    if call.get("mode") == "mock":
+
+        finalized = handle_call_result(
+            queue_id=queue_item.id,
+            attempt_id=attempt.id,
+            status="completed",
+            result="simulated_success",
+            failure_reason=None,
+            db=db,
+            duration_seconds=0
+        )
+
+        return {
+            **finalized,
+            "success": bool(finalized.get("success", True)),
+            "phone": queue_item.phone,
+            "provider": attempt.provider,
+            "provider_call_id": attempt.provider_call_id,
+            "simulated": True
+        }
+
+    # LIVE MODE:
+    # Actual call outcome will be finalized by provider callbacks.
     return {
         "success": True,
         "queue_id": queue_item.id,
@@ -559,8 +587,6 @@ def process_due_callbacks(db: Session):
     while True:
         now = _utcnow()
 
-        # Claim one due callback at a time. The row lock remains
-        # held until process_specific_call commits its calling state.
         queue_item = (
             db.query(CallQueue)
             .filter(
@@ -586,9 +612,6 @@ def process_due_callbacks(db: Session):
             .first()
         )
 
-        # Keep this change in the same transaction. Do not commit
-        # here: process_specific_call will claim the queue item
-        # and persist status="calling" before releasing the lock.
         queue_item.status = "queued"
         queue_item.callback_status = "processing"
 
@@ -637,7 +660,6 @@ def process_due_callbacks(db: Session):
 
             continue
 
-        # Reload after process_specific_call's internal commit.
         queue_item = (
             db.query(CallQueue)
             .filter(CallQueue.id == queue_id)
@@ -650,8 +672,6 @@ def process_due_callbacks(db: Session):
         crm_result = None
 
         if call_result.get("success"):
-            # The callback call has been initiated. The actual
-            # conversation outcome will arrive through provider events.
             queue_item.callback_at = None
             queue_item.callback_status = "completed"
 
@@ -662,8 +682,6 @@ def process_due_callbacks(db: Session):
             )
 
         elif call_result.get("retry"):
-            # IMPORTANT FIX:
-            # Reschedule instead of leaving callback_status="processing".
             next_callback_time = (
                 _utcnow()
                 + timedelta(minutes=CALLBACK_RETRY_DELAY_MINUTES)

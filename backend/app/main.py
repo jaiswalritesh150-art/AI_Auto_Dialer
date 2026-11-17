@@ -1,10 +1,12 @@
-﻿from fastapi import FastAPI, Depends, HTTPException, Body
+﻿
+from fastapi import FastAPI, Depends, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import asyncio
+import os
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 # =====================================================
 # DATABASE
@@ -123,29 +125,24 @@ async def callback_worker():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    worker_task = asyncio.create_task(
-        callback_worker()
-    )
+    worker_task = None
 
-    print("Callback worker started")
+    if os.getenv("ENABLE_CALLBACK_WORKER", "false").strip().lower() == "true":
+        worker_task = asyncio.create_task(callback_worker())
+        print("Callback worker started")
+    else:
+        print("Callback worker disabled")
 
     try:
-
         yield
-
     finally:
-
-        worker_task.cancel()
-
-        try:
-
-            await worker_task
-
-        except asyncio.CancelledError:
-
-            pass
-
-        print("Callback worker stopped")
+        if worker_task is not None:
+            worker_task.cancel()
+            try:
+                await worker_task
+            except asyncio.CancelledError:
+                pass
+            print("Callback worker stopped")
 
 
 # =====================================================
@@ -217,9 +214,28 @@ def dashboard_stats(
 
     total_calls = db.query(CallAttempt).count()
 
+    # Mock simulations must not be counted as real calls.
+    # NULL results are included for compatibility with older calls.
+    genuine_call_filter = or_(
+        CallAttempt.result.is_(None),
+        CallAttempt.result != "simulated_success"
+    )
+
     completed_calls = (
         db.query(CallAttempt)
-        .filter(CallAttempt.status == "completed")
+        .filter(
+            CallAttempt.status == "completed",
+            genuine_call_filter
+        )
+        .count()
+    )
+
+    simulated_calls = (
+        db.query(CallAttempt)
+        .filter(
+            CallAttempt.status == "completed",
+            CallAttempt.result == "simulated_success"
+        )
         .count()
     )
 
@@ -257,6 +273,7 @@ def dashboard_stats(
         db.query(func.avg(CallAttempt.duration_seconds))
         .filter(
             CallAttempt.status == "completed",
+            genuine_call_filter,
             CallAttempt.duration_seconds.isnot(None)
         )
         .scalar()
@@ -268,6 +285,7 @@ def dashboard_stats(
             "total_leads": total_leads,
             "total_calls": total_calls,
             "completed_calls": completed_calls,
+            "simulated_calls": simulated_calls,
             "failed_calls": failed_calls,
             "queued_calls": queued_calls,
             "callbacks_scheduled": callbacks_scheduled,
@@ -318,6 +336,7 @@ def get_leads(
         ]
     }
 
+
 # =====================================================
 # GET CALL QUEUE
 # =====================================================
@@ -349,7 +368,6 @@ def get_call_queue(
                 "callback_at": item.callback_at,
                 "callback_status": item.callback_status,
 
-                # Lead information
                 "priority": (
                     db.query(Lead.priority)
                     .filter(Lead.id == item.lead_id)
@@ -379,7 +397,8 @@ def get_call_queue(
             for item in queue_items
         ]
     }
-    
+
+
 # =====================================================
 # GET ALL CALL ATTEMPTS
 # =====================================================
@@ -442,12 +461,8 @@ def get_queue_call_attempts(
 
     attempts = (
         db.query(CallAttempt)
-        .filter(
-            CallAttempt.queue_id == queue_id
-        )
-        .order_by(
-            CallAttempt.attempt_number.asc()
-        )
+        .filter(CallAttempt.queue_id == queue_id)
+        .order_by(CallAttempt.attempt_number.asc())
         .all()
     )
 
@@ -553,18 +568,11 @@ async def zoho_lead_webhook(
 
     zoho_lead_id = lead.lead_id
 
-    # =================================================
-    # STEP 1 ΓÇö PHONE VALIDATION
-    # =================================================
+    # STEP 1: PHONE VALIDATION
 
-    phone_validation = validate_phone(
-        lead.phone
-    )
+    phone_validation = validate_phone(lead.phone)
 
     if not phone_validation["valid"]:
-
-        print("\n--- PHONE VALIDATION FAILED ---")
-        print(phone_validation["message"])
 
         raise HTTPException(
             status_code=400,
@@ -577,30 +585,15 @@ async def zoho_lead_webhook(
 
     lead.phone = phone_validation["phone"]
 
-    print("\n--- PHONE VALIDATION ---")
-    print("Phone:", lead.phone)
-    print(
-        "Validation:",
-        phone_validation["message"]
-    )
-
-    # =================================================
-    # STEP 2 ΓÇö DUPLICATE CHECK
-    # =================================================
+    # STEP 2: DUPLICATE CHECK
 
     existing_lead = (
         db.query(Lead)
-        .filter(
-            Lead.zoho_lead_id == zoho_lead_id
-        )
+        .filter(Lead.zoho_lead_id == zoho_lead_id)
         .first()
     )
 
     if existing_lead:
-
-        print(
-            "\nLead already exists in PostgreSQL."
-        )
 
         return {
             "status": "success",
@@ -608,21 +601,11 @@ async def zoho_lead_webhook(
             "lead_id": zoho_lead_id
         }
 
-    # =================================================
-    # STEP 3 ΓÇö LEAD SCORING
-    # =================================================
+    # STEP 3: LEAD SCORING
 
-    lead_score, priority = calculate_lead_score(
-        lead
-    )
+    lead_score, priority = calculate_lead_score(lead)
 
-    print("\n--- LEAD SCORING ---")
-    print("Lead Score:", lead_score)
-    print("Priority:", priority)
-
-    # =================================================
-    # STEP 4 ΓÇö CREATE LEAD
-    # =================================================
+    # STEP 4: CREATE LEAD
 
     new_lead = Lead(
         zoho_lead_id=lead.lead_id,
@@ -637,44 +620,15 @@ async def zoho_lead_webhook(
         priority=priority
     )
 
-    # =================================================
-    # STEP 5 ΓÇö SAVE TO POSTGRESQL
-    # =================================================
+    # STEP 5: SAVE TO POSTGRESQL
 
     db.add(new_lead)
     db.commit()
     db.refresh(new_lead)
 
-    print("\n--- POSTGRESQL ---")
-    print("Lead saved successfully!")
-    print(f"Database ID: {new_lead.id}")
-    print(
-        f"Zoho Lead ID: {new_lead.zoho_lead_id}"
-    )
-    print(f"Lead Score: {new_lead.lead_score}")
-    print(f"Priority: {new_lead.priority}")
+    # STEP 6: ADD TO DIALER QUEUE
 
-    # =================================================
-    # STEP 6 ΓÇö ADD TO DIALER QUEUE
-    # =================================================
-
-    dialer_data = queue_lead(
-        new_lead,
-        db
-    )
-
-    print("\n--- DIALER QUEUE ---")
-    print("Lead added to dialer queue!")
-    print(dialer_data)
-
-    # =================================================
-    # COMPLETE
-    # =================================================
-
-    print(
-        "\n--- WEBHOOK PROCESSING COMPLETE ---"
-    )
-    print("=" * 60 + "\n")
+    dialer_data = queue_lead(new_lead, db)
 
     return {
         "status": "success",
@@ -701,10 +655,6 @@ async def exotel_call_status_webhook(
     db: Session = Depends(get_db)
 ):
 
-    print("\n" + "=" * 60)
-    print("EXOTEL CALL STATUS WEBHOOK RECEIVED")
-    print("=" * 60)
-
     call_details = payload.get("call_details") or {}
 
     provider_call_id = call_details.get("sid")
@@ -714,10 +664,6 @@ async def exotel_call_status_webhook(
         or call_details.get("state")
     )
 
-    # =================================================
-    # VALIDATE PROVIDER CALL ID
-    # =================================================
-
     if not provider_call_id:
 
         return {
@@ -725,10 +671,6 @@ async def exotel_call_status_webhook(
             "message": "Exotel call SID not found",
             "received": True
         }
-
-    # =================================================
-    # FIND CALL ATTEMPT
-    # =================================================
 
     attempt = (
         db.query(CallAttempt)
@@ -748,15 +690,9 @@ async def exotel_call_status_webhook(
             "received": True
         }
 
-    # =================================================
-    # FIND QUEUE ITEM
-    # =================================================
-
     queue_item = (
         db.query(CallQueue)
-        .filter(
-            CallQueue.id == attempt.queue_id
-        )
+        .filter(CallQueue.id == attempt.queue_id)
         .first()
     )
 
@@ -770,10 +706,6 @@ async def exotel_call_status_webhook(
             "received": True
         }
 
-    # =================================================
-    # NORMALIZE EXOTEL STATUS
-    # =================================================
-
     normalized_status = (
         str(call_status or "unknown")
         .strip()
@@ -786,21 +718,9 @@ async def exotel_call_status_webhook(
         "success"
     }
 
-    failed_statuses = {
-        "failed",
-        "busy",
-        "no-answer",
-        "no_answer",
-        "cancelled",
-        "canceled"
-    }
-
-    # =================================================
-    # PARSE PROVIDER START TIME
-    # =================================================
+    # Parse provider start time
 
     provider_started_at = None
-
     start_time = call_details.get("start_time")
 
     if start_time:
@@ -821,21 +741,15 @@ async def exotel_call_status_webhook(
 
         except (ValueError, TypeError):
 
-            print(
-                f"Unable to parse Exotel start_time: "
-                f"{start_time}"
-            )
+            print(f"Unable to parse Exotel start_time: {start_time}")
 
     if provider_started_at is not None:
 
         attempt.started_at = provider_started_at
 
-    # =================================================
-    # PARSE PROVIDER END TIME
-    # =================================================
+    # Parse provider end time
 
     provider_ended_at = None
-
     end_time = call_details.get("end_time")
 
     if end_time:
@@ -856,20 +770,13 @@ async def exotel_call_status_webhook(
 
         except (ValueError, TypeError):
 
-            print(
-                f"Unable to parse Exotel end_time: "
-                f"{end_time}"
-            )
+            print(f"Unable to parse Exotel end_time: {end_time}")
 
-    # =================================================
-    # GET PROVIDER DURATION
-    # =================================================
+    # Get provider duration
 
     provider_duration = None
 
-    total_talk_time = call_details.get(
-        "total_talk_time"
-    )
+    total_talk_time = call_details.get("total_talk_time")
 
     if total_talk_time is not None:
 
@@ -882,14 +789,9 @@ async def exotel_call_status_webhook(
 
         except (ValueError, TypeError):
 
-            print(
-                f"Unable to parse Exotel duration: "
-                f"{total_talk_time}"
-            )
+            print(f"Unable to parse Exotel duration: {total_talk_time}")
 
-    # =================================================
-    # FALLBACK DURATION
-    # =================================================
+    # Fallback duration
 
     if (
         provider_duration is None
@@ -901,19 +803,14 @@ async def exotel_call_status_webhook(
             0,
             int(
                 (
-                    provider_ended_at
-                    - attempt.started_at
+                    provider_ended_at - attempt.started_at
                 ).total_seconds()
             )
         )
 
-    # =================================================
-    # RECORDING URL
-    # =================================================
+    # Recording URL
 
-    recordings = call_details.get(
-        "recordings"
-    ) or []
+    recordings = call_details.get("recordings") or []
 
     if recordings:
 
@@ -934,13 +831,7 @@ async def exotel_call_status_webhook(
 
             attempt.recording_url = first_recording
 
-    # =================================================
-    # MAP EXOTEL STATUS TO INTERNAL STATUS
-    # =================================================
-
-    internal_status = normalized_status
-    result = normalized_status
-    failure_reason = None
+    # Map Exotel status
 
     if normalized_status in successful_statuses:
 
@@ -948,13 +839,7 @@ async def exotel_call_status_webhook(
         result = "answered"
         failure_reason = None
 
-    elif normalized_status == "no-answer":
-
-        internal_status = "no_answer"
-        result = "no_answer"
-        failure_reason = "no_answer"
-
-    elif normalized_status == "no_answer":
+    elif normalized_status in {"no-answer", "no_answer"}:
 
         internal_status = "no_answer"
         result = "no_answer"
@@ -966,20 +851,11 @@ async def exotel_call_status_webhook(
         result = "busy"
         failure_reason = "busy"
 
-    elif normalized_status in {
-        "cancelled",
-        "canceled"
-    }:
+    elif normalized_status in {"cancelled", "canceled", "failed"}:
 
         internal_status = "failed"
         result = "failed"
         failure_reason = normalized_status
-
-    elif normalized_status == "failed":
-
-        internal_status = "failed"
-        result = "failed"
-        failure_reason = "failed"
 
     else:
 
@@ -987,15 +863,7 @@ async def exotel_call_status_webhook(
         result = normalized_status
         failure_reason = normalized_status
 
-    # =================================================
-    # SAVE PROVIDER DATA BEFORE COMMON HANDLER
-    # =================================================
-
     db.commit()
-
-    # =================================================
-    # COMMON CALL RESULT HANDLER
-    # =================================================
 
     result_data = handle_call_result(
         queue_id=queue_item.id,
@@ -1008,23 +876,6 @@ async def exotel_call_status_webhook(
         duration_seconds=provider_duration
     )
 
-    print(
-        "Exotel webhook processed:",
-        {
-            "provider_call_id": provider_call_id,
-            "exotel_status": normalized_status,
-            "internal_status": internal_status,
-            "queue_id": queue_item.id,
-            "attempt_id": attempt.id,
-            "duration_seconds": provider_duration,
-            "retry": result_data.get("retry")
-        }
-    )
-
-    # =================================================
-    # RESPONSE
-    # =================================================
-
     return {
         "status": "success",
         "message": "Exotel call status processed",
@@ -1036,19 +887,10 @@ async def exotel_call_status_webhook(
         "exotel_status": normalized_status,
         "internal_status": internal_status,
         "result": result,
-        "duration_seconds": result_data.get(
-            "duration_seconds"
-        ),
-        "attempt_status": result_data.get(
-            "attempt_status"
-        ),
-        "queue_status": result_data.get(
-            "queue_status"
-        ),
-        "retry": result_data.get(
-            "retry",
-            False
-        )
+        "duration_seconds": result_data.get("duration_seconds"),
+        "attempt_status": result_data.get("attempt_status"),
+        "queue_status": result_data.get("queue_status"),
+        "retry": result_data.get("retry", False)
     }
 
 
@@ -1100,9 +942,7 @@ def initiate_telephony_call(
 
     queue_item = (
         db.query(CallQueue)
-        .filter(
-            CallQueue.id == queue_id
-        )
+        .filter(CallQueue.id == queue_id)
         .first()
     )
 
@@ -1125,12 +965,8 @@ def initiate_telephony_call(
 
     attempt = (
         db.query(CallAttempt)
-        .filter(
-            CallAttempt.queue_id == queue_id
-        )
-        .order_by(
-            CallAttempt.attempt_number.desc()
-        )
+        .filter(CallAttempt.queue_id == queue_id)
+        .order_by(CallAttempt.attempt_number.desc())
         .first()
     )
 
@@ -1160,10 +996,6 @@ def initiate_telephony_call(
         attempt_id=attempt.id
     )
 
-    # =================================================
-    # HANDLE TELEPHONY FAILURE
-    # =================================================
-
     if not call.get("success"):
 
         attempt.status = "failed"
@@ -1175,13 +1007,9 @@ def initiate_telephony_call(
         )
 
         queue_item.status = "failed"
-
-        queue_item.failure_reason = (
-            attempt.failure_reason
-        )
+        queue_item.failure_reason = attempt.failure_reason
 
         db.commit()
-
         db.refresh(attempt)
 
         raise HTTPException(
@@ -1189,20 +1017,10 @@ def initiate_telephony_call(
             detail=attempt.failure_reason
         )
 
-    # =================================================
-    # SAVE TELEPHONY PROVIDER DETAILS
-    # =================================================
-
-    attempt.provider = call.get(
-        "provider"
-    )
-
-    attempt.provider_call_id = call.get(
-        "call_id"
-    )
+    attempt.provider = call.get("provider")
+    attempt.provider_call_id = call.get("call_id")
 
     db.commit()
-
     db.refresh(attempt)
 
     return {
@@ -1221,9 +1039,7 @@ def telephony_call_status(
     call_id: str
 ):
 
-    return get_call_status(
-        call_id
-    )
+    return get_call_status(call_id)
 
 
 # =====================================================
@@ -1235,9 +1051,7 @@ def telephony_end_call(
     call_id: str
 ):
 
-    return end_call(
-        call_id
-    )
+    return end_call(call_id)
 
 
 # =====================================================
@@ -1250,15 +1064,9 @@ def create_call_intelligence(
     db: Session = Depends(get_db)
 ):
 
-    # =================================================
-    # FIND QUEUE
-    # =================================================
-
     queue_item = (
         db.query(CallQueue)
-        .filter(
-            CallQueue.id == request.queue_id
-        )
+        .filter(CallQueue.id == request.queue_id)
         .first()
     )
 
@@ -1268,10 +1076,6 @@ def create_call_intelligence(
             status_code=404,
             detail="Call queue item not found"
         )
-
-    # =================================================
-    # FIND ATTEMPT
-    # =================================================
 
     attempt = (
         db.query(CallAttempt)
@@ -1289,15 +1093,9 @@ def create_call_intelligence(
             detail="Call attempt not found"
         )
 
-    # =================================================
-    # AI ANALYSIS
-    # =================================================
-
     try:
 
-        analysis = analyze_call_transcript(
-            request.transcript
-        )
+        analysis = analyze_call_transcript(request.transcript)
 
     except Exception as exc:
 
@@ -1305,10 +1103,6 @@ def create_call_intelligence(
             status_code=500,
             detail=f"AI analysis failed: {str(exc)}"
         )
-
-    # =================================================
-    # SAVE INTELLIGENCE
-    # =================================================
 
     intelligence = CallIntelligence(
         queue_id=request.queue_id,
@@ -1320,21 +1114,12 @@ def create_call_intelligence(
     )
 
     db.add(intelligence)
-
     db.commit()
-
     db.refresh(intelligence)
-
-    # =================================================
-    # RESPONSE
-    # =================================================
 
     return {
         "status": "success",
-        "message": (
-            "Call intelligence analyzed and "
-            "saved successfully"
-        ),
+        "message": "Call intelligence analyzed and saved successfully",
         "call_intelligence": {
             "id": intelligence.id,
             "queue_id": intelligence.queue_id,
@@ -1358,15 +1143,9 @@ def ai_call(
     db: Session = Depends(get_db)
 ):
 
-    # =================================================
-    # FIND QUEUE
-    # =================================================
-
     queue_item = (
         db.query(CallQueue)
-        .filter(
-            CallQueue.id == queue_id
-        )
+        .filter(CallQueue.id == queue_id)
         .first()
     )
 
@@ -1377,15 +1156,9 @@ def ai_call(
             detail="Call queue item not found"
         )
 
-    # =================================================
-    # FIND LEAD
-    # =================================================
-
     lead = (
         db.query(Lead)
-        .filter(
-            Lead.id == queue_item.lead_id
-        )
+        .filter(Lead.id == queue_item.lead_id)
         .first()
     )
 
@@ -1396,18 +1169,10 @@ def ai_call(
             detail="Lead not found"
         )
 
-    # =================================================
-    # FIND LATEST ATTEMPT
-    # =================================================
-
     attempt = (
         db.query(CallAttempt)
-        .filter(
-            CallAttempt.queue_id == queue_id
-        )
-        .order_by(
-            CallAttempt.attempt_number.desc()
-        )
+        .filter(CallAttempt.queue_id == queue_id)
+        .order_by(CallAttempt.attempt_number.desc())
         .first()
     )
 
@@ -1418,19 +1183,11 @@ def ai_call(
             detail="No call attempt found"
         )
 
-    # =================================================
-    # INITIATE CALL
-    # =================================================
-
     call = initiate_call(
         phone=queue_item.phone,
         queue_id=queue_item.id,
         attempt_id=attempt.id
     )
-
-    # =================================================
-    # HANDLE TELEPHONY FAILURE
-    # =================================================
 
     if not call.get("success"):
 
@@ -1443,13 +1200,9 @@ def ai_call(
         )
 
         queue_item.status = "failed"
-
-        queue_item.failure_reason = (
-            attempt.failure_reason
-        )
+        queue_item.failure_reason = attempt.failure_reason
 
         db.commit()
-
         db.refresh(attempt)
 
         raise HTTPException(
@@ -1457,21 +1210,11 @@ def ai_call(
             detail=attempt.failure_reason
         )
 
-    attempt.provider = call.get(
-        "provider"
-    )
-
-    attempt.provider_call_id = call.get(
-        "call_id"
-    )
+    attempt.provider = call.get("provider")
+    attempt.provider_call_id = call.get("call_id")
 
     db.commit()
-
     db.refresh(attempt)
-
-    # =================================================
-    # LEAD CONTEXT
-    # =================================================
 
     lead_context = {
         "first_name": lead.first_name,
@@ -1480,10 +1223,6 @@ def ai_call(
         "lead_source": lead.lead_source,
         "lead_status": lead.lead_status
     }
-
-    # =================================================
-    # AI GREETING
-    # =================================================
 
     conversation = [
         {
@@ -1512,10 +1251,6 @@ def ai_call(
             detail=f"AI calling failed: {str(exc)}"
         )
 
-    # =================================================
-    # RESPONSE
-    # =================================================
-
     return {
         "status": "success",
         "message": "AI call initiated successfully",
@@ -1539,16 +1274,12 @@ def ai_call(
 # AI CALL MESSAGE
 # =====================================================
 
-
 @app.post("/api/v1/telephony/ai-call/{queue_id}/message")
 def ai_call_message(
     queue_id: int,
     request: AIConversationRequest,
     db: Session = Depends(get_db)
 ):
-    # =================================================
-    # FIND QUEUE
-    # =================================================
 
     queue_item = (
         db.query(CallQueue)
@@ -1557,20 +1288,18 @@ def ai_call_message(
     )
 
     if not queue_item:
+
         raise HTTPException(
             status_code=404,
             detail="Call queue item not found"
         )
 
     if queue_item.status in ("completed", "failed", "cancelled"):
+
         raise HTTPException(
             status_code=409,
             detail=f"Call is already {queue_item.status}"
         )
-
-    # =================================================
-    # FIND LEAD
-    # =================================================
 
     lead = (
         db.query(Lead)
@@ -1579,14 +1308,11 @@ def ai_call_message(
     )
 
     if not lead:
+
         raise HTTPException(
             status_code=404,
             detail="Lead not found"
         )
-
-    # =================================================
-    # FIND LATEST ATTEMPT
-    # =================================================
 
     attempt = (
         db.query(CallAttempt)
@@ -1596,20 +1322,18 @@ def ai_call_message(
     )
 
     if not attempt:
+
         raise HTTPException(
             status_code=400,
             detail="No call attempt found"
         )
 
     if attempt.status == "completed":
+
         raise HTTPException(
             status_code=409,
             detail="Call attempt is already completed"
         )
-
-    # =================================================
-    # LOAD PREVIOUS CONVERSATION
-    # =================================================
 
     previous_intelligence = (
         db.query(CallIntelligence)
@@ -1623,41 +1347,38 @@ def ai_call_message(
 
     conversation = []
 
-    if (
-        previous_intelligence
-        and previous_intelligence.transcript
-    ):
+    if previous_intelligence and previous_intelligence.transcript:
+
         for line in previous_intelligence.transcript.split("\n"):
 
             if line.startswith("Lead: "):
+
                 conversation.append({
                     "role": "user",
                     "text": line[len("Lead: "):]
                 })
 
             elif line.startswith("AI Agent: "):
+
                 conversation.append({
                     "role": "model",
                     "text": line[len("AI Agent: "):]
                 })
 
     else:
+
         conversation = list(request.conversation)
 
-    # Avoid appending an identical last user message twice.
     if not (
         conversation
         and conversation[-1].get("role") in ("user", "lead")
         and conversation[-1].get("text") == request.message
     ):
+
         conversation.append({
             "role": "user",
             "text": request.message
         })
-
-    # =================================================
-    # LEAD CONTEXT
-    # =================================================
 
     lead_context = {
         "first_name": lead.first_name,
@@ -1667,17 +1388,15 @@ def ai_call_message(
         "lead_status": lead.lead_status
     }
 
-    # =================================================
-    # GENERATE AI RESPONSE
-    # =================================================
-
     try:
+
         ai_response = generate_response(
             conversation=conversation,
             lead_context=lead_context
         )
 
     except Exception as exc:
+
         raise HTTPException(
             status_code=500,
             detail=f"AI response failed: {str(exc)}"
@@ -1688,17 +1407,15 @@ def ai_call_message(
         "text": ai_response
     })
 
-    # =================================================
-    # DETECT CALL DECISION
-    # =================================================
-
     try:
+
         decision = detect_call_decision(
             conversation=conversation,
             lead_context=lead_context
         )
 
     except Exception as exc:
+
         raise HTTPException(
             status_code=500,
             detail=f"Call decision detection failed: {str(exc)}"
@@ -1706,13 +1423,12 @@ def ai_call_message(
 
     decision_type = decision.get("decision", "review_required")
 
-    # =================================================
-    # BUILD TRANSCRIPT
-    # =================================================
+    # Build transcript
 
     transcript_lines = []
 
     for message in conversation:
+
         role = message.get("role", "user")
 
         speaker = (
@@ -1733,13 +1449,12 @@ def ai_call_message(
         "outcome": decision_type
     }
 
-    # =================================================
-    # SAVE OR UPDATE CALL INTELLIGENCE
-    # =================================================
+    # Save or update call intelligence
 
     intelligence = previous_intelligence
 
     if intelligence is None:
+
         intelligence = CallIntelligence(
             queue_id=queue_id,
             attempt_id=attempt.id,
@@ -1752,16 +1467,16 @@ def ai_call_message(
         db.add(intelligence)
 
     else:
+
         intelligence.transcript = transcript
         intelligence.summary = analysis["summary"]
         intelligence.sentiment = analysis["sentiment"]
         intelligence.outcome = decision_type
 
-    # =================================================
-    # REVIEW REQUIRED â€” DO NOT AUTO-COMPLETE
-    # =================================================
+    # Review required: do not auto-complete
 
     if decision_type == "review_required":
+
         db.commit()
         db.refresh(intelligence)
 
@@ -1786,9 +1501,7 @@ def ai_call_message(
             }
         }
 
-    # =================================================
-    # CALLBACK SCHEDULING
-    # =================================================
+    # Callback scheduling
 
     callback_scheduled = False
     callback_at = None
@@ -1804,6 +1517,7 @@ def ai_call_message(
         callback_at = extract_callback_time(callback_text)
 
         if callback_at is None:
+
             intelligence.outcome = "callback_time_required"
 
             db.commit()
@@ -1831,21 +1545,22 @@ def ai_call_message(
             }
 
         try:
+
             callback_result = schedule_callback(
                 queue_id=queue_id,
                 callback_at=callback_at,
                 db=db
             )
 
-            callback_scheduled = (
-                callback_result.get("success", False)
-            )
+            callback_scheduled = callback_result.get("success", False)
 
         except Exception:
+
             db.rollback()
             raise
 
         if not callback_scheduled:
+
             db.refresh(queue_item)
 
             return {
@@ -1859,9 +1574,7 @@ def ai_call_message(
                 "callback": callback_result
             }
 
-    # =================================================
-    # TERMINAL DECISIONS
-    # =================================================
+    # Terminal decisions
 
     terminal_decisions = {
         "callback_requested",
@@ -1882,18 +1595,14 @@ def ai_call_message(
         attempt.ended_at = now
         attempt.failure_reason = None
 
-        # For callback requests, schedule_callback() owns
-        # callback queue-state management. Do not overwrite it.
         if decision_type != "callback_requested":
+
             queue_item.status = "completed"
             queue_item.completed_at = now
             queue_item.failure_reason = None
 
-        # =================================================
-        # UPDATE CRM
-        # =================================================
-
         try:
+
             crm_result = update_lead_after_call(
                 zoho_lead_id=lead.zoho_lead_id,
                 outcome=decision_type,
@@ -1902,7 +1611,9 @@ def ai_call_message(
             )
 
         except Exception as exc:
+
             print(f"[AI_CALL] CRM update failed: {exc}")
+
             crm_result = {
                 "success": False,
                 "message": "CRM update failed",
@@ -1911,24 +1622,15 @@ def ai_call_message(
 
         call_ended = True
 
-    # =================================================
-    # SAVE DATABASE
-    # =================================================
-
     db.commit()
 
     db.refresh(intelligence)
     db.refresh(attempt)
     db.refresh(queue_item)
 
-    # =================================================
-    # RESPONSE
-    # =================================================
-
     return {
         "status": "success",
         "message": "AI conversation processed successfully",
-
         "call": {
             "queue_id": queue_item.id,
             "attempt_id": attempt.id,
@@ -1943,12 +1645,10 @@ def ai_call_message(
             "conversation": conversation,
             "call_ended": call_ended
         },
-
         "decision": {
             "decision": decision_type,
             "reason": decision.get("reason", "")
         },
-
         "callback": {
             "scheduled": callback_scheduled,
             "callback_at": (
@@ -1956,7 +1656,6 @@ def ai_call_message(
                 if callback_at else None
             )
         },
-
         "intelligence": {
             "id": intelligence.id,
             "summary": intelligence.summary,
@@ -1964,24 +1663,23 @@ def ai_call_message(
             "outcome": intelligence.outcome,
             "transcript": intelligence.transcript
         },
-
         "crm": crm_result
     }
+
+
+# =====================================================
+# END AI CALL
+# =====================================================
+
 @app.post("/api/v1/telephony/ai-call/{queue_id}/end")
 def end_ai_call(
     queue_id: int,
     db: Session = Depends(get_db)
 ):
 
-    # =================================================
-    # FIND QUEUE
-    # =================================================
-
     queue_item = (
         db.query(CallQueue)
-        .filter(
-            CallQueue.id == queue_id
-        )
+        .filter(CallQueue.id == queue_id)
         .first()
     )
 
@@ -1992,15 +1690,9 @@ def end_ai_call(
             detail="Call queue item not found"
         )
 
-    # =================================================
-    # FIND LEAD
-    # =================================================
-
     lead = (
         db.query(Lead)
-        .filter(
-            Lead.id == queue_item.lead_id
-        )
+        .filter(Lead.id == queue_item.lead_id)
         .first()
     )
 
@@ -2011,18 +1703,10 @@ def end_ai_call(
             detail="Lead not found"
         )
 
-    # =================================================
-    # FIND LATEST ATTEMPT
-    # =================================================
-
     attempt = (
         db.query(CallAttempt)
-        .filter(
-            CallAttempt.queue_id == queue_id
-        )
-        .order_by(
-            CallAttempt.attempt_number.desc()
-        )
+        .filter(CallAttempt.queue_id == queue_id)
+        .order_by(CallAttempt.attempt_number.desc())
         .first()
     )
 
@@ -2033,18 +1717,10 @@ def end_ai_call(
             detail="No call attempt found"
         )
 
-    # =================================================
-    # FIND LATEST INTELLIGENCE
-    # =================================================
-
     intelligence = (
         db.query(CallIntelligence)
-        .filter(
-            CallIntelligence.queue_id == queue_id
-        )
-        .order_by(
-            CallIntelligence.id.desc()
-        )
+        .filter(CallIntelligence.queue_id == queue_id)
+        .order_by(CallIntelligence.id.desc())
         .first()
     )
 
@@ -2054,10 +1730,6 @@ def end_ai_call(
             status_code=400,
             detail="No call intelligence found"
         )
-
-    # =================================================
-    # FINAL CALL INTELLIGENCE ANALYSIS
-    # =================================================
 
     try:
 
@@ -2093,70 +1765,32 @@ def end_ai_call(
         or "answered"
     )
 
-    # =================================================
-    # COMPLETE CALL
-    # =================================================
-
     now = datetime.utcnow()
 
     attempt.status = "completed"
-
-    attempt.result = (
-        intelligence.outcome
-        or "answered"
-    )
-
+    attempt.result = intelligence.outcome or "answered"
     attempt.ended_at = now
-
     attempt.failure_reason = None
 
     queue_item.status = "completed"
-
     queue_item.completed_at = now
-
     queue_item.failure_reason = None
-    
-    # =================================================
-    # UPDATE CRM
-    # =================================================
 
     crm_result = update_lead_after_call(
         zoho_lead_id=lead.zoho_lead_id,
-        outcome=(
-            intelligence.outcome
-            or "answered"
-        ),
-        sentiment=(
-            intelligence.sentiment
-            or "neutral"
-        ),
-        summary=(
-            intelligence.summary
-            or ""
-        )
+        outcome=intelligence.outcome or "answered",
+        sentiment=intelligence.sentiment or "neutral",
+        summary=intelligence.summary or ""
     )
-
-    # =================================================
-    # SAVE DATABASE CHANGES
-    # =================================================
 
     db.commit()
 
     db.refresh(attempt)
-
     db.refresh(queue_item)
-
-    # =================================================
-    # RESPONSE
-    # =================================================
 
     return {
         "status": "success",
-        "message": (
-            "AI call ended and CRM updated "
-            "successfully"
-        ),
-
+        "message": "AI call ended and CRM updated successfully",
         "call": {
             "queue_id": queue_item.id,
             "attempt_id": attempt.id,
@@ -2167,13 +1801,11 @@ def end_ai_call(
             "ended_at": attempt.ended_at,
             "completed_at": queue_item.completed_at
         },
-
         "intelligence": {
             "summary": intelligence.summary,
             "sentiment": intelligence.sentiment,
             "outcome": intelligence.outcome
         },
-
         "crm": crm_result
     }
 
@@ -2187,9 +1819,7 @@ def process_due_callbacks_endpoint(
     db: Session = Depends(get_db)
 ):
 
-    return process_due_callbacks(
-        db
-    )
+    return process_due_callbacks(db)
 
 
 # =====================================================
@@ -2210,7 +1840,6 @@ def schedule_callback_endpoint(
     )
 
     return result
-
 
 
 # =====================================================

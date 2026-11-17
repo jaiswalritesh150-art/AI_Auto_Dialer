@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
@@ -8,12 +8,12 @@ const API_BASE =
 ========================= */
 
 function formatDate(value) {
-  if (!value) return "—";
+  if (!value) return "â€”";
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "—";
+    return "â€”";
   }
 
   return date.toLocaleString();
@@ -21,13 +21,13 @@ function formatDate(value) {
 
 function formatDuration(seconds) {
   if (seconds === null || seconds === undefined || seconds === "") {
-    return "—";
+    return "â€”";
   }
 
   const value = Number(seconds);
 
   if (!Number.isFinite(value)) {
-    return "—";
+    return "â€”";
   }
 
   if (value < 60) {
@@ -72,6 +72,7 @@ function StatusBadge({ status }) {
   const styles = {
     completed: "bg-emerald-50 text-emerald-700",
     failed: "bg-red-50 text-red-700",
+    cancelled: "bg-slate-100 text-slate-600",
     queued: "bg-amber-50 text-amber-700",
     calling: "bg-blue-50 text-blue-700",
     initiated: "bg-blue-50 text-blue-700",
@@ -113,7 +114,7 @@ function PriorityBadge({ priority }) {
         "bg-slate-100 text-slate-600"
       }`}
     >
-      {priority || "—"}
+      {priority || "â€”"}
     </span>
   );
 }
@@ -160,7 +161,7 @@ function DashboardPage({
             Loading dashboard...
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
             <StatCard
               title="Total Leads"
               value={stats?.total_leads ?? 0}
@@ -250,21 +251,21 @@ function DashboardPage({
                     </p>
 
                     <p className="text-xs text-slate-500">
-                      {lead.email || "—"}
+                      {lead.email || "â€”"}
                     </p>
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {lead.company || "—"}
+                    {lead.company || "â€”"}
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {lead.phone || "—"}
+                    {lead.phone || "â€”"}
                   </td>
 
                   <td className="px-6 py-4">
                     <span className="font-semibold text-slate-800">
-                      {lead.lead_score ?? "—"}
+                      {lead.lead_score ?? "â€”"}
                     </span>
                   </td>
 
@@ -341,7 +342,7 @@ function DashboardPage({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {call.provider || "—"}
+                    {call.provider || "â€”"}
                   </td>
 
                   <td className="px-6 py-4">
@@ -353,7 +354,7 @@ function DashboardPage({
                   <td className="px-6 py-4 text-sm text-slate-600">
                     {call.result ||
                       call.failure_reason ||
-                      "—"}
+                      "â€”"}
                   </td>
                 </tr>
               ))}
@@ -436,24 +437,24 @@ function LeadsPage({ leads, loading }) {
                   </p>
 
                   <p className="text-xs text-slate-500">
-                    {lead.email || "—"}
+                    {lead.email || "â€”"}
                   </p>
                 </td>
 
                 <td className="px-6 py-4 text-sm text-slate-600">
-                  {lead.company || "—"}
+                  {lead.company || "â€”"}
                 </td>
 
                 <td className="px-6 py-4 text-sm text-slate-600">
-                  {lead.phone || "—"}
+                  {lead.phone || "â€”"}
                 </td>
 
                 <td className="px-6 py-4 text-sm text-slate-600">
-                  {lead.lead_source || "—"}
+                  {lead.lead_source || "â€”"}
                 </td>
 
                 <td className="px-6 py-4 font-semibold">
-                  {lead.lead_score ?? "—"}
+                  {lead.lead_score ?? "â€”"}
                 </td>
 
                 <td className="px-6 py-4">
@@ -767,11 +768,11 @@ function CallQueuePage({
                       </td>
 
                       <td className="px-6 py-4 text-sm text-slate-600">
-                        #{item.lead_id ?? "—"}
+                        #{item.lead_id ?? "â€”"}
                       </td>
 
                       <td className="px-6 py-4 text-sm text-slate-600">
-                        {item.phone || "—"}
+                        {item.phone || "â€”"}
                       </td>
 
                       <td className="px-6 py-4">
@@ -823,7 +824,7 @@ function CallQueuePage({
                           </span>
                         ) : (
                           <span className="text-sm text-slate-400">
-                            —
+                            â€”
                           </span>
                         )}
                       </td>
@@ -861,7 +862,7 @@ function CallQueuePage({
                           </button>
                         ) : (
                           <span className="text-xs font-medium text-slate-400">
-                            —
+                            â€”
                           </span>
                         )}
                       </td>
@@ -1078,15 +1079,15 @@ function CallHistoryPage({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    #{call.queue_id ?? "—"}
+                    #{call.queue_id ?? "â€”"}
                   </td>
 
                   <td className="px-6 py-4 text-sm font-medium text-slate-700">
-                    {call.attempt_number ?? "—"}
+                    {call.attempt_number ?? "â€”"}
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {call.provider || "—"}
+                    {call.provider || "â€”"}
                   </td>
 
                   <td className="px-6 py-4">
@@ -1096,7 +1097,7 @@ function CallHistoryPage({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {call.result || "—"}
+                    {call.result || "â€”"}
                   </td>
 
                   <td className="px-6 py-4 text-sm font-medium text-slate-700">
@@ -1106,7 +1107,7 @@ function CallHistoryPage({
                   </td>
 
                   <td className="max-w-xs px-6 py-4 text-sm text-slate-500">
-                    {call.failure_reason || "—"}
+                    {call.failure_reason || "â€”"}
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-500">
@@ -1146,127 +1147,190 @@ function CallHistoryPage({
    Callbacks
 ========================= */
 
-function CallbacksPage({
-  queue,
-  loading,
-}) {
+function CallbacksPage({ queue, loading }) {
+  const [filter, setFilter] = useState("all");
+  const now = new Date();
+
   const callbacks = [...queue]
-    .filter(
-      (item) =>
-        item.callback_at ||
-        item.callback_status
-    )
-    .sort(
-      (a, b) =>
-        new Date(
-          a.callback_at || 0
-        ).getTime() -
-        new Date(
-          b.callback_at || 0
-        ).getTime()
-    );
+    .filter((item) => item.callback_at || item.callback_status)
+    .map((item) => {
+      const date = item.callback_at ? new Date(item.callback_at) : null;
+      const validDate = date && !Number.isNaN(date.getTime());
+
+      return {
+        ...item,
+        timing:
+          item.callback_status?.toLowerCase() !== "scheduled" || !validDate
+            ? "unscheduled"
+            : date < now
+            ? "overdue"
+            : "upcoming",
+      };
+    })
+    .sort((a, b) => {
+      if (!a.callback_at) return 1;
+      if (!b.callback_at) return -1;
+      return new Date(a.callback_at) - new Date(b.callback_at);
+    });
+
+  const counts = {
+    all: callbacks.length,
+    overdue: callbacks.filter((item) => item.timing === "overdue").length,
+    upcoming: callbacks.filter((item) => item.timing === "upcoming").length,
+    failed: callbacks.filter(
+      (item) => item.callback_status?.toLowerCase() === "failed"
+    ).length,
+    scheduled: callbacks.filter(
+      (item) => item.callback_status?.toLowerCase() === "scheduled"
+    ).length,
+    cancelled: callbacks.filter(
+      (item) => item.callback_status?.toLowerCase() === "cancelled"
+    ).length,
+  };
+
+  const filters = [
+    { key: "all", label: "All" },
+    { key: "overdue", label: "Overdue" },
+    { key: "upcoming", label: "Upcoming" },
+    { key: "failed", label: "Failed" },
+    { key: "scheduled", label: "Scheduled" },
+    { key: "cancelled", label: "Cancelled" },
+  ];
+
+  const filteredCallbacks = callbacks.filter((item) => {
+    if (filter === "all") return true;
+    if (filter === "overdue" || filter === "upcoming") {
+      return item.timing === filter;
+    }
+    return item.callback_status?.toLowerCase() === filter;
+  });
+
+  const summaryCards = [
+    { label: "Total Callbacks", value: counts.all, color: "text-slate-700" },
+    { label: "Overdue", value: counts.overdue, color: "text-red-600" },
+    { label: "Upcoming", value: counts.upcoming, color: "text-blue-600" },
+    { label: "Failed", value: counts.failed, color: "text-red-600" },
+    { label: "Scheduled", value: counts.scheduled, color: "text-purple-600" },
+    { label: "Cancelled", value: counts.cancelled, color: "text-slate-600" },
+  ];
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
-        <div>
-          <h3 className="text-lg font-bold">
-            Callbacks
-          </h3>
-
-          <p className="mt-1 text-sm text-slate-500">
-            Scheduled callbacks and follow-up activity
-          </p>
-        </div>
-
-        <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-          {callbacks.length} scheduled
-        </span>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-2xl font-bold text-slate-900">Callbacks</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Monitor scheduled callbacks and follow-up activity.
+        </p>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-left">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-6 py-3">
-                Queue
-              </th>
-              <th className="px-6 py-3">
-                Lead ID
-              </th>
-              <th className="px-6 py-3">
-                Phone
-              </th>
-              <th className="px-6 py-3">
-                Callback Time
-              </th>
-              <th className="px-6 py-3">
-                Callback Status
-              </th>
-              <th className="px-6 py-3">
-                Queue Status
-              </th>
-            </tr>
-          </thead>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
+        {summaryCards.map((card) => (
+          <div
+            key={card.label}
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <p className="text-sm text-slate-500">{card.label}</p>
+            <p className={`mt-2 text-3xl font-bold ${card.color}`}>
+              {card.value}
+            </p>
+          </div>
+        ))}
+      </div>
 
-          <tbody className="divide-y divide-slate-100">
-            {callbacks.map((item) => (
-              <tr
-                key={item.id}
-                className="transition hover:bg-slate-50"
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-lg font-bold">Callback Activity</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {filteredCallbacks.length} callbacks found
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {filters.map((item) => (
+              <button
+                type="button"
+                key={item.key}
+                onClick={() => setFilter(item.key)}
+                className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                  filter === item.key
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
               >
-                <td className="px-6 py-4 font-semibold">
-                  #{item.id}
-                </td>
-
-                <td className="px-6 py-4 text-sm text-slate-600">
-                  #{item.lead_id}
-                </td>
-
-                <td className="px-6 py-4 text-sm text-slate-600">
-                  {item.phone || "—"}
-                </td>
-
-                <td className="px-6 py-4 text-sm text-slate-600">
-                  {formatDate(
-                    item.callback_at
-                  )}
-                </td>
-
-                <td className="px-6 py-4">
-                  <StatusBadge
-                    status={
-                      item.callback_status
-                    }
-                  />
-                </td>
-
-                <td className="px-6 py-4">
-                  <StatusBadge
-                    status={item.status}
-                  />
-                </td>
-              </tr>
+                {item.label} ({counts[item.key]})
+              </button>
             ))}
+          </div>
+        </div>
 
-            {!loading &&
-              callbacks.length === 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[950px] text-left">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-6 py-3">Queue</th>
+                <th className="px-6 py-3">Lead ID</th>
+                <th className="px-6 py-3">Phone</th>
+                <th className="px-6 py-3">Callback Time</th>
+                <th className="px-6 py-3">Timing</th>
+                <th className="px-6 py-3">Callback Status</th>
+                <th className="px-6 py-3">Queue Status</th>
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-100">
+              {filteredCallbacks.map((item) => (
+                <tr key={item.id} className="transition hover:bg-slate-50">
+                  <td className="px-6 py-4 font-semibold">#{item.id}</td>
+                  <td className="px-6 py-4 text-sm text-slate-600">#{item.lead_id}</td>
+                  <td className="px-6 py-4 text-sm text-slate-600">{item.phone || "—"}</td>
+                  <td className="px-6 py-4 text-sm text-slate-600">
+                    {formatDate(item.callback_at)}
+                  </td>
+                  <td className="px-6 py-4">
+                    {item.timing === "overdue" ? (
+                      <span className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700">
+                        Overdue
+                      </span>
+                    ) : item.timing === "upcoming" ? (
+                      <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700">
+                        Upcoming
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-400">Unscheduled</span>
+                    )}
+                  </td>
+                  <td className="px-6 py-4">
+                    <StatusBadge status={item.callback_status} />
+                  </td>
+                  <td className="px-6 py-4">
+                    <StatusBadge status={item.status} />
+                  </td>
+                </tr>
+              ))}
+
+              {loading && (
                 <tr>
-                  <td
-                    colSpan="6"
-                    className="px-6 py-10 text-center text-sm text-slate-500"
-                  >
-                    No callbacks scheduled
+                  <td colSpan="7" className="px-6 py-10 text-center text-sm text-slate-500">
+                    Loading callbacks...
                   </td>
                 </tr>
               )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+
+              {!loading && filteredCallbacks.length === 0 && (
+                <tr>
+                  <td colSpan="7" className="px-6 py-10 text-center text-sm text-slate-500">
+                    No callbacks found for this filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }
-
 /* =========================
    Main App
 ========================= */
@@ -1792,3 +1856,6 @@ function App() {
 }
 
 export default App;
+
+
+
