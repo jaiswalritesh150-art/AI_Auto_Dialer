@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from "react";
+import "./App.css";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
@@ -8,12 +9,12 @@ const API_BASE =
 ========================= */
 
 function formatDate(value) {
-  if (!value) return "â€”";
+  if (!value) return "—";
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "â€”";
+    return "—";
   }
 
   return date.toLocaleString();
@@ -21,13 +22,13 @@ function formatDate(value) {
 
 function formatDuration(seconds) {
   if (seconds === null || seconds === undefined || seconds === "") {
-    return "â€”";
+    return "—";
   }
 
   const value = Number(seconds);
 
   if (!Number.isFinite(value)) {
-    return "â€”";
+    return "—";
   }
 
   if (value < 60) {
@@ -50,7 +51,7 @@ function formatDuration(seconds) {
 
 function StatCard({ title, value, subtitle }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="stat-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <p className="text-sm font-medium text-slate-500">
         {title}
       </p>
@@ -114,7 +115,7 @@ function PriorityBadge({ priority }) {
         "bg-slate-100 text-slate-600"
       }`}
     >
-      {priority || "â€”"}
+      {priority || "—"}
     </span>
   );
 }
@@ -142,6 +143,11 @@ function DashboardPage({
         Number(b.id || 0) - Number(a.id || 0)
     )
     .slice(0, 8);
+
+  const successRate =
+    Number(stats?.total_calls || 0) > 0
+      ? `${Math.round((Number(stats?.completed_calls || 0) / Number(stats.total_calls)) * 100)}%`
+      : "0%";
 
   return (
     <div className="space-y-8">
@@ -192,6 +198,12 @@ function DashboardPage({
                 stats?.average_call_duration_seconds
               )}
               subtitle="Average talk time"
+            />
+
+            <StatCard
+              title="Success Rate"
+              value={successRate}
+              subtitle="Completed / total attempts"
             />
           </div>
         )}
@@ -251,21 +263,21 @@ function DashboardPage({
                     </p>
 
                     <p className="text-xs text-slate-500">
-                      {lead.email || "â€”"}
+                      {lead.email || "—"}
                     </p>
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {lead.company || "â€”"}
+                    {lead.company || "—"}
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {lead.phone || "â€”"}
+                    {lead.phone || "—"}
                   </td>
 
                   <td className="px-6 py-4">
                     <span className="font-semibold text-slate-800">
-                      {lead.lead_score ?? "â€”"}
+                      {lead.lead_score ?? "—"}
                     </span>
                   </td>
 
@@ -342,7 +354,7 @@ function DashboardPage({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {call.provider || "â€”"}
+                    {call.provider || "—"}
                   </td>
 
                   <td className="px-6 py-4">
@@ -354,7 +366,7 @@ function DashboardPage({
                   <td className="px-6 py-4 text-sm text-slate-600">
                     {call.result ||
                       call.failure_reason ||
-                      "â€”"}
+                      "—"}
                   </td>
                 </tr>
               ))}
@@ -437,24 +449,24 @@ function LeadsPage({ leads, loading }) {
                   </p>
 
                   <p className="text-xs text-slate-500">
-                    {lead.email || "â€”"}
+                    {lead.email || "—"}
                   </p>
                 </td>
 
                 <td className="px-6 py-4 text-sm text-slate-600">
-                  {lead.company || "â€”"}
+                  {lead.company || "—"}
                 </td>
 
                 <td className="px-6 py-4 text-sm text-slate-600">
-                  {lead.phone || "â€”"}
+                  {lead.phone || "—"}
                 </td>
 
                 <td className="px-6 py-4 text-sm text-slate-600">
-                  {lead.lead_source || "â€”"}
+                  {lead.lead_source || "—"}
                 </td>
 
                 <td className="px-6 py-4 font-semibold">
-                  {lead.lead_score ?? "â€”"}
+                  {lead.lead_score ?? "—"}
                 </td>
 
                 <td className="px-6 py-4">
@@ -768,11 +780,11 @@ function CallQueuePage({
                       </td>
 
                       <td className="px-6 py-4 text-sm text-slate-600">
-                        #{item.lead_id ?? "â€”"}
+                        #{item.lead_id ?? "—"}
                       </td>
 
                       <td className="px-6 py-4 text-sm text-slate-600">
-                        {item.phone || "â€”"}
+                        {item.phone || "—"}
                       </td>
 
                       <td className="px-6 py-4">
@@ -824,7 +836,7 @@ function CallQueuePage({
                           </span>
                         ) : (
                           <span className="text-sm text-slate-400">
-                            â€”
+                            —
                           </span>
                         )}
                       </td>
@@ -862,7 +874,7 @@ function CallQueuePage({
                           </button>
                         ) : (
                           <span className="text-xs font-medium text-slate-400">
-                            â€”
+                            —
                           </span>
                         )}
                       </td>
@@ -1079,15 +1091,15 @@ function CallHistoryPage({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    #{call.queue_id ?? "â€”"}
+                    #{call.queue_id ?? "—"}
                   </td>
 
                   <td className="px-6 py-4 text-sm font-medium text-slate-700">
-                    {call.attempt_number ?? "â€”"}
+                    {call.attempt_number ?? "—"}
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {call.provider || "â€”"}
+                    {call.provider || "—"}
                   </td>
 
                   <td className="px-6 py-4">
@@ -1097,7 +1109,7 @@ function CallHistoryPage({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-600">
-                    {call.result || "â€”"}
+                    {call.result || "—"}
                   </td>
 
                   <td className="px-6 py-4 text-sm font-medium text-slate-700">
@@ -1107,7 +1119,7 @@ function CallHistoryPage({
                   </td>
 
                   <td className="max-w-xs px-6 py-4 text-sm text-slate-500">
-                    {call.failure_reason || "â€”"}
+                    {call.failure_reason || "—"}
                   </td>
 
                   <td className="px-6 py-4 text-sm text-slate-500">
@@ -1227,7 +1239,7 @@ function CallbacksPage({ queue, loading }) {
         {summaryCards.map((card) => (
           <div
             key={card.label}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            className="stat-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
           >
             <p className="text-sm text-slate-500">{card.label}</p>
             <p className={`mt-2 text-3xl font-bold ${card.color}`}>
@@ -1856,6 +1868,8 @@ function App() {
 }
 
 export default App;
+
+
 
 
 
