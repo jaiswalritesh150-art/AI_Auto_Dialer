@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 
 const API_BASE =
@@ -1266,7 +1266,7 @@ function CallbacksPage({ queue, loading }) {
                 onClick={() => setFilter(item.key)}
                 className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
                   filter === item.key
-                    ? "bg-slate-900 text-white"
+                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200/60"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
@@ -1703,7 +1703,7 @@ function App() {
                 }
                 className={`w-full rounded-xl px-4 py-3 text-left text-sm font-semibold transition ${
                   activePage === item.id
-                    ? "bg-slate-900 text-white"
+                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200/60"
                     : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
@@ -1834,7 +1834,7 @@ function App() {
                   }
                   className={`whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${
                     activePage === item.id
-                      ? "bg-slate-900 text-white"
+                      ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-200/60"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
