@@ -358,3 +358,22 @@ main .stat-card:hover {
   transform: translateY(-3px);
   box-shadow: 0 12px 28px rgba(24,35,65,.09) !important;
 }
+
+/* Fix active navigation and callback filter tab highlighting */
+aside nav button[class*="bg-slate-900"],
+main > header .lg\:hidden button[class*="bg-slate-900"],
+main .flex.flex-wrap.gap-2 > button[class*="bg-slate-900"] {
+  background: linear-gradient(110deg, #675ce9, #5148c5) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  filter: none !important;
+}
+
+aside nav button[class*="bg-slate-900"]:hover,
+main > header .lg\:hidden button[class*="bg-slate-900"]:hover,
+main .flex.flex-wrap.gap-2 > button[class*="bg-slate-900"]:hover {
+  background: linear-gradient(110deg, #675ce9, #5148c5) !important;
+  color: #ffffff !important;
+  filter: none !important;
+}
+
