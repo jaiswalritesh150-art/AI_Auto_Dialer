@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import "./App.css";
+import BrowserVoicePage from "./BrowserVoicePage";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
@@ -1562,26 +1563,12 @@ function App() {
   ========================= */
 
   const navigation = [
-    {
-      id: "dashboard",
-      label: "Dashboard",
-    },
-    {
-      id: "leads",
-      label: "Leads",
-    },
-    {
-      id: "queue",
-      label: "Call Queue",
-    },
-    {
-      id: "calls",
-      label: "Call History",
-    },
-    {
-      id: "callbacks",
-      label: "Callbacks",
-    },
+    { id: "dashboard", label: "Dashboard" },
+    { id: "leads", label: "Leads" },
+    { id: "queue", label: "Call Queue" },
+    { id: "calls", label: "Call History" },
+    { id: "callbacks", label: "Callbacks" },
+    { id: "browser-voice", label: "AI Voice Demo" },
   ];
 
   const pageTitles = {
@@ -1614,6 +1601,12 @@ function App() {
       subtitle:
         "Manage scheduled follow-ups",
     },
+
+    "browser-voice": {
+      title: "AI Voice Demo",
+      subtitle:
+        "Test your AI calling agent using your browser microphone",
+    },
   };
 
   /* =========================
@@ -1621,13 +1614,12 @@ function App() {
   ========================= */
 
   const renderPage = () => {
+    if (activePage === "browser-voice") {
+      return <BrowserVoicePage queue={queue} onRefresh={() => loadDashboard(true)} />;
+    }
+
     if (activePage === "leads") {
-      return (
-        <LeadsPage
-          leads={leads}
-          loading={loading}
-        />
-      );
+      return <LeadsPage leads={leads} loading={loading} />;
     }
 
     if (activePage === "queue") {
@@ -1635,32 +1627,18 @@ function App() {
         <CallQueuePage
           queue={queue}
           loading={loading}
-          onProcessQueueCall={
-            processQueueCall
-          }
-          processingQueueId={
-            processingQueueId
-          }
+          onProcessQueueCall={processQueueCall}
+          processingQueueId={processingQueueId}
         />
       );
     }
 
     if (activePage === "calls") {
-      return (
-        <CallHistoryPage
-          calls={calls}
-          loading={loading}
-        />
-      );
+      return <CallHistoryPage calls={calls} loading={loading} />;
     }
 
     if (activePage === "callbacks") {
-      return (
-        <CallbacksPage
-          queue={queue}
-          loading={loading}
-        />
-      );
+      return <CallbacksPage queue={queue} loading={loading} />;
     }
 
     return (

@@ -1849,3 +1849,8 @@ def schedule_callback_endpoint(
 from app.telephony.agentstream import router as agentstream_router
 
 app.include_router(agentstream_router)
+
+
+from app.telephony.browser_voice import router as browser_voice_router
+
+app.include_router(browser_voice_router)

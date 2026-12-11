@@ -27,38 +27,40 @@ async def browser_voice(websocket: WebSocket):
     gemini = None
     attempt = None
     receive_task = None
+    incoming_task = None
 
     transcript_parts = []
     started_at = datetime.utcnow()
+    session_failed = False
+
+    async def send_error(message):
+        try:
+            await websocket.send_json({
+                "type": "error",
+                "message": str(message)[:300]
+            })
+        except Exception:
+            logger.warning(
+                "[BROWSER VOICE] Could not send error to browser"
+            )
 
     try:
-        # -----------------------------------------
         # 1. RECEIVE START MESSAGE
-        # -----------------------------------------
 
         message = await websocket.receive_json()
 
         if message.get("type") != "start":
-            await websocket.send_json({
-                "type": "error",
-                "message": "Send a start message first."
-            })
+            await send_error("Send a start message first.")
             return
 
         try:
             queue_id = int(message.get("queue_id", 0))
         except (TypeError, ValueError):
-            await websocket.send_json({
-                "type": "error",
-                "message": "Invalid queue ID."
-            })
+            await send_error("Invalid queue ID.")
             return
 
         if queue_id <= 0:
-            await websocket.send_json({
-                "type": "error",
-                "message": "Invalid queue ID."
-            })
+            await send_error("Invalid queue ID.")
             return
 
         queue_item = db.query(CallQueue).filter(
@@ -66,15 +68,12 @@ async def browser_voice(websocket: WebSocket):
         ).first()
 
         if not queue_item:
-            await websocket.send_json({
-                "type": "error",
-                "message": "Selected call queue item was not found."
-            })
+            await send_error(
+                "Selected call queue item was not found."
+            )
             return
 
-        # -----------------------------------------
         # 2. CREATE CALL ATTEMPT
-        # -----------------------------------------
 
         previous_attempts = db.query(
             func.count(CallAttempt.id)
@@ -99,20 +98,35 @@ async def browser_voice(websocket: WebSocket):
             attempt.id
         )
 
-        # -----------------------------------------
         # 3. CONNECT GEMINI LIVE
-        # -----------------------------------------
 
         gemini = GeminiLiveSession(
             system_instruction=(
-                "You are a professional AI assistant representing Cloud Inn Tech. "
-                "This is a browser-based voice demonstration, not a real phone call. "
-                "Greet the user politely. "
-                "Understand their software, cloud and IT requirements. "
-                "Ask one question at a time. "
-                "Keep your responses natural, clear and concise. "
+                "You are a professional multilingual AI voice "
+                "assistant representing Cloud Inn Tech. "
+                "This is a browser-based voice demonstration, "
+                "not a real phone call. "
+
+                "You can communicate fluently in Hindi and English. "
+                "If the user speaks Hindi, respond naturally in Hindi. "
+                "If the user speaks English, respond in English. "
+                "If the user speaks Hinglish, respond naturally "
+                "in Hinglish. "
+
+                "Always understand and follow the language used "
+                "by the user. Do not force English when the user "
+                "is speaking Hindi. "
+
+                "Use a natural, friendly and professional Indian "
+                "speaking style. Speak clearly and naturally. "
+
+                "Greet the user politely. Understand their software, "
+                "cloud and IT requirements. Ask one question at a time. "
+                "Keep your responses clear, concise and conversational. "
+
                 "Do not invent prices, promises or company information. "
                 "If you do not know something, say so. "
+
                 "Respond naturally using audio."
             )
         )
@@ -128,78 +142,128 @@ async def browser_voice(websocket: WebSocket):
             "provider": "browser_demo"
         })
 
-        # -----------------------------------------
-        # 4. FORWARD GEMINI RESPONSES TO BROWSER
-        # -----------------------------------------
+        # 4. GEMINI RESPONSE LISTENER
 
         async def forward_gemini_responses():
 
             logger.info(
-                "[BROWSER VOICE] Gemini response listener started"
+                "[BROWSER VOICE] Gemini listener started"
             )
 
-            async for response in gemini.receive():
+            try:
+                while True:
 
-                # Extract generated text
-                text_parts = GeminiLiveSession.extract_text(response)
+                    # Continue receiving after every model turn.
+                    response = await gemini.session._receive()
 
-                for text_part in text_parts:
+                    if response is None:
+                        continue
 
-                    transcript_parts.append(
-                        "AI Agent: " + text_part
+                    text_parts = GeminiLiveSession.extract_text(
+                        response
                     )
 
-                    await websocket.send_json({
-                        "type": "transcript",
-                        "speaker": "AI Agent",
-                        "text": text_part
-                    })
+                    for text_part in text_parts:
 
-                # Extract generated audio
-                audio_chunks = GeminiLiveSession.extract_audio(
-                    response
+                        transcript_parts.append(
+                            "AI Agent: " + text_part
+                        )
+
+                        await websocket.send_json({
+                            "type": "transcript",
+                            "speaker": "AI Agent",
+                            "text": text_part
+                        })
+
+                    audio_chunks = GeminiLiveSession.extract_audio(
+                        response
+                    )
+
+                    for audio_chunk in audio_chunks:
+
+                        if not audio_chunk:
+                            continue
+
+                        encoded_audio = base64.b64encode(
+                            audio_chunk
+                        ).decode("ascii")
+
+                        await websocket.send_json({
+                            "type": "audio",
+                            "data": encoded_audio
+                        })
+
+            except asyncio.CancelledError:
+                logger.info(
+                    "[BROWSER VOICE] Gemini listener cancelled"
                 )
+                raise
 
-                for audio_chunk in audio_chunks:
-
-                    encoded_audio = base64.b64encode(
-                        audio_chunk
-                    ).decode("ascii")
-
-                    await websocket.send_json({
-                        "type": "audio",
-                        "data": encoded_audio
-                    })
-
-            logger.info(
-                "[BROWSER VOICE] Gemini response stream ended"
-            )
+            except Exception:
+                logger.exception(
+                    "[BROWSER VOICE] Gemini listener failed"
+                )
+                raise
 
         receive_task = asyncio.create_task(
             forward_gemini_responses()
         )
 
-        # -----------------------------------------
-        # 5. INITIAL AI GREETING
-        # -----------------------------------------
+        # 5. SEND INITIAL GREETING
 
         await gemini.send_text(
             "Greet the user and introduce yourself as the "
             "Cloud Inn Tech AI assistant. "
-            "Ask how you can help with their IT or cloud needs."
+            "Ask how you can help with their IT or cloud needs. "
+            "Use Hindi, English or Hinglish naturally."
         )
 
         logger.info(
             "[BROWSER VOICE] Initial greeting sent"
         )
 
-        # -----------------------------------------
-        # 6. RECEIVE BROWSER MESSAGES
-        # -----------------------------------------
+        # 6. HANDLE BROWSER MESSAGES
 
         while True:
 
-            incoming = await websocket.receive_json()
+            incoming_task = asyncio.create_task(
+                websocket.receive_json()
+            )
+
+            done, _ = await asyncio.wait(
+                {incoming_task, receive_task},
+                return_when=asyncio.FIRST_COMPLETED
+            )
+
+            if receive_task in done:
+
+                incoming_task.cancel()
+
+                try:
+                    await incoming_task
+                except (asyncio.CancelledError, WebSocketDisconnect):
+                    pass
+
+                if receive_task.cancelled():
+                    raise RuntimeError(
+                        "Gemini listener was cancelled unexpectedly."
+                    )
+
+                listener_error = receive_task.exception()
+
+                if listener_error is not None:
+                    raise RuntimeError(
+                        "Gemini listener failed: "
+                        f"{type(listener_error).__name__}: "
+                        f"{listener_error}"
+                    ) from listener_error
+
+                raise RuntimeError(
+                    "Gemini listener exited unexpectedly."
+                )
+
+            incoming = await incoming_task
+            incoming_task = None
 
             message_type = incoming.get("type")
 
@@ -208,9 +272,7 @@ async def browser_voice(websocket: WebSocket):
                 message_type
             )
 
-            # -------------------------------------
             # MICROPHONE AUDIO
-            # -------------------------------------
 
             if message_type == "audio":
 
@@ -218,7 +280,7 @@ async def browser_voice(websocket: WebSocket):
 
                 if not isinstance(encoded_audio, str):
                     logger.warning(
-                        "[BROWSER VOICE] Invalid audio payload"
+                        "[BROWSER VOICE] Invalid audio payload type"
                     )
                     continue
 
@@ -226,81 +288,64 @@ async def browser_voice(websocket: WebSocket):
                     continue
 
                 try:
-                    # Decode Base64 audio
                     pcm_audio = base64.b64decode(
                         encoded_audio,
                         validate=True
                     )
 
-                    if not pcm_audio:
-                        continue
-
-                    # Gemini expects mono PCM16 at 16 kHz.
-                    # Browser must perform conversion before sending.
-                    await gemini.send_audio(pcm_audio)
-
-                except (binascii.Error, ValueError, TypeError):
-                    logger.exception(
-                        "[BROWSER VOICE] Invalid audio data"
+                except (binascii.Error, ValueError):
+                    logger.warning(
+                        "[BROWSER VOICE] Invalid Base64 audio"
                     )
-
-                    await websocket.send_json({
-                        "type": "error",
-                        "message": "Invalid microphone audio data."
-                    })
-
-                except Exception:
-                    logger.exception(
-                        "[BROWSER VOICE] Audio forwarding failed"
+                    await send_error(
+                        "Invalid microphone audio encoding."
                     )
+                    continue
 
-                    await websocket.send_json({
-                        "type": "error",
-                        "message": "Unable to forward audio to AI."
-                    })
+                if not pcm_audio:
+                    continue
 
-            # -------------------------------------
+                if len(pcm_audio) % 2 != 0:
+                    logger.warning(
+                        "[BROWSER VOICE] Odd-length PCM audio received"
+                    )
+                    continue
+
+                await gemini.send_audio(pcm_audio)
+
             # TEXT MESSAGE
-            # -------------------------------------
 
             elif message_type == "text":
 
-                text = str(
+                user_text = str(
                     incoming.get("text", "")
                 ).strip()
 
-                if text:
-
-                    logger.info(
-                        "[BROWSER VOICE] User text received"
-                    )
+                if user_text:
 
                     transcript_parts.append(
-                        "User: " + text
+                        "User: " + user_text
                     )
 
                     await websocket.send_json({
                         "type": "transcript",
                         "speaker": "User",
-                        "text": text
+                        "text": user_text
                     })
 
-                    await gemini.send_text(text)
+                    await gemini.send_text(user_text)
 
                     logger.info(
                         "[BROWSER VOICE] Text sent to Gemini"
                     )
 
-            # -------------------------------------
             # END SESSION
-            # -------------------------------------
 
             elif message_type == "end":
 
                 logger.info(
                     "[BROWSER VOICE] Demo ended by user"
                 )
-
                 break
 
             else:
@@ -313,20 +358,31 @@ async def browser_voice(websocket: WebSocket):
     except WebSocketDisconnect:
 
         logger.info(
-            "[BROWSER VOICE] Client disconnected"
+            "[BROWSER VOICE] Browser disconnected"
         )
+
+        if attempt is not None and attempt.status == "started":
+            session_failed = True
+
+    except asyncio.CancelledError:
+        raise
 
     except Exception as exc:
 
+        session_failed = True
+
         logger.exception(
-            "[BROWSER VOICE] Session error"
+            "[BROWSER VOICE] Session failed"
         )
 
         if attempt is not None:
 
             try:
                 attempt.status = "failed"
-                attempt.failure_reason = str(exc)[:500]
+                attempt.failure_reason = (
+                    f"{type(exc).__name__}: {str(exc)}"
+                )[:500]
+
                 attempt.ended_at = datetime.utcnow()
 
                 attempt.duration_seconds = max(
@@ -342,29 +398,38 @@ async def browser_voice(websocket: WebSocket):
 
             except Exception:
                 db.rollback()
-
                 logger.exception(
                     "[BROWSER VOICE] Failed to update attempt"
                 )
 
-        try:
-            await websocket.send_json({
-                "type": "error",
-                "message": str(exc)[:300]
-            })
-
-        except Exception:
-            pass
+        await send_error(
+            f"{type(exc).__name__}: {str(exc)}"
+        )
 
     finally:
 
-        # -----------------------------------------
-        # 7. STOP GEMINI RESPONSE LISTENER
-        # -----------------------------------------
+        # 7. CANCEL PENDING BROWSER RECEIVE
+
+        if incoming_task is not None and not incoming_task.done():
+
+            incoming_task.cancel()
+
+            try:
+                await incoming_task
+            except (
+                asyncio.CancelledError,
+                WebSocketDisconnect
+            ):
+                pass
+            except Exception:
+                pass
+
+        # 8. STOP GEMINI LISTENER
 
         if receive_task is not None:
 
-            receive_task.cancel()
+            if not receive_task.done():
+                receive_task.cancel()
 
             try:
                 await receive_task
@@ -377,9 +442,7 @@ async def browser_voice(websocket: WebSocket):
                     "[BROWSER VOICE] Listener shutdown error"
                 )
 
-        # -----------------------------------------
-        # 8. CLOSE GEMINI SESSION
-        # -----------------------------------------
+        # 9. CLOSE GEMINI SESSION
 
         if gemini is not None:
 
@@ -391,14 +454,11 @@ async def browser_voice(websocket: WebSocket):
                 )
 
             except Exception:
-
                 logger.exception(
                     "[BROWSER VOICE] Gemini close error"
                 )
 
-        # -----------------------------------------
-        # 9. SAVE CALL INTELLIGENCE
-        # -----------------------------------------
+        # 10. SAVE CALL INTELLIGENCE
 
         if attempt is not None and attempt.status == "started":
 
@@ -406,17 +466,24 @@ async def browser_voice(websocket: WebSocket):
 
                 ended_at = datetime.utcnow()
 
-                duration = max(
+                attempt.status = (
+                    "failed" if session_failed else "completed"
+                )
+
+                attempt.result = (
+                    "browser_demo_failed"
+                    if session_failed
+                    else "browser_demo_completed"
+                )
+
+                attempt.ended_at = ended_at
+
+                attempt.duration_seconds = max(
                     0,
                     int(
                         (ended_at - started_at).total_seconds()
                     )
                 )
-
-                attempt.status = "completed"
-                attempt.result = "browser_demo_completed"
-                attempt.ended_at = ended_at
-                attempt.duration_seconds = duration
 
                 intelligence = CallIntelligence(
                     queue_id=attempt.queue_id,
@@ -426,7 +493,7 @@ async def browser_voice(websocket: WebSocket):
                     )[:10000],
                     summary="Browser-based AI voice demonstration.",
                     sentiment="neutral",
-                    outcome="browser_demo_completed"
+                    outcome=attempt.result
                 )
 
                 db.add(intelligence)
@@ -446,15 +513,12 @@ async def browser_voice(websocket: WebSocket):
                     "[BROWSER VOICE] Database save failed"
                 )
 
-        # -----------------------------------------
-        # 10. CLOSE DATABASE AND WEBSOCKET
-        # -----------------------------------------
+        # 11. CLEANUP
 
         db.close()
 
         try:
             await websocket.close()
-
         except Exception:
             pass
 

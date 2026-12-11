@@ -25,7 +25,7 @@ class GeminiLiveSession:
         if not api_key:
             raise RuntimeError("GEMINI_API_KEY is not configured.")
 
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
         self.model = model or os.getenv(
             "GEMINI_LIVE_MODEL", "gemini-3.8-live"
         )
