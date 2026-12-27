@@ -379,6 +379,10 @@ Possible future improvements include:
 * Background job queue using Redis/Celery
 * Horizontal scaling for high call volumes
 
+## Internship
+
+Developed during my internship at Cloud Inn Tech.
+
 ## Author
 
 **Ritesh Jaiswal**
