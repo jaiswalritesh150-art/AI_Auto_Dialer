@@ -14,7 +14,7 @@ The platform integrates CRM lead management, telephony services, and AI capabili
 
 | Resource | Link |
 |---|---|
-| **Demo Video** | [Watch Project Demonstration](https://drive.google.com/file/d/1stC_NTD2alh3qQkFFyt0MR76TAx_NXM0/view?usp=drive_link) |
+| **Demo Video** | [Watch Project Demonstration](https://github.com/jaiswalritesh150-art/AI_Auto_Dialer/releases/tag/v1.0.0) |
 | **Live Frontend Application** | [Open AI Auto Dialer](https://ai-auto-dialer-frontend.onrender.com/) |
 | **Backend API** | [Open Backend](https://ai-auto-dialer-backend.onrender.com/) |
 | **Swagger API Documentation** | [Explore API Documentation](https://ai-auto-dialer-backend.onrender.com/docs) |
