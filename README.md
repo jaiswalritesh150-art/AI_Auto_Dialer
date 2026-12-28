@@ -4,93 +4,108 @@
 
 **Developed during my internship at Cloud Inn Tech**
 
-AI Auto Dialer is an intelligent outbound calling platform designed to automate lead management, calling workflows, call tracking, and AI-powered conversation intelligence.
+AI Auto Dialer is an AI-powered outbound calling and lead management platform designed to automate lead processing, calling workflows, call tracking, and AI-powered voice interactions.
 
-The platform connects CRM lead management with automated telephony workflows and AI-based call processing to simplify outbound sales operations.
+The platform integrates CRM lead management, telephony services, and AI capabilities to simplify and streamline outbound sales operations.
+
+---
+
+## Project Demo & Deployment
+
+| Resource | Link |
+|---|---|
+| **Demo Video** | [Watch Project Demonstration](https://drive.google.com/file/d/1stC_NTD2alh3qQkFFyt0MR76TAx_NXM0/view?usp=drive_link) |
+| **Live Frontend Application** | [Open AI Auto Dialer](https://ai-auto-dialer-frontend.onrender.com/) |
+| **Backend API** | [Open Backend](https://ai-auto-dialer-backend.onrender.com/) |
+| **Swagger API Documentation** | [Explore API Documentation](https://ai-auto-dialer-backend.onrender.com/docs) |
+| **Source Code** | [GitHub Repository](https://github.com/jaiswalritesh150-art/AI_Auto_Dialer) |
 
 ---
 
 ## Project Overview
 
-AI Auto Dialer automates the outbound sales calling process, starting from lead ingestion and validation to call initiation, call tracking, and post-call analysis.
+AI Auto Dialer automates the outbound sales calling process, starting from lead ingestion and validation to call initiation, call tracking, and post-call processing.
 
-It integrates Zoho CRM for lead management, Exotel for telephony, Google Gemini for AI-powered voice interaction and conversation intelligence, and PostgreSQL for persistent data storage.
+It integrates:
 
-The application provides a web-based dashboard and REST APIs to manage and monitor the calling workflow.
+- **Zoho CRM:** Lead management and webhook integration.
+- **Exotel:** Outbound telephony integration.
+- **Google Gemini:** AI-powered voice interaction and conversation intelligence.
+- **PostgreSQL:** Persistent application data storage.
+
+The application provides a web-based dashboard and REST APIs to manage and monitor calling workflows.
 
 ---
 
 ## Key Features
 
-- CRM lead ingestion through Zoho CRM webhooks
-- Phone number validation and normalization
-- Automatic lead scoring and prioritization
-- Automated call queue management
-- Outbound calling through Exotel
-- Mock telephony mode for development and testing
-- AI-powered voice interaction using Google Gemini
-- Call attempt tracking and status management
-- Automated retry handling
-- Call transcript generation
-- Call summarization and conversation analysis
-- Sentiment and call outcome detection
-- Callback scheduling and processing
-- Post-call CRM updates
-- Sales analytics dashboard
-- REST API documentation using FastAPI Swagger
+- CRM lead ingestion through Zoho CRM webhooks.
+- Phone number validation and normalization.
+- Automatic lead scoring and prioritization.
+- Automated calling queue management.
+- Outbound calling through Exotel.
+- Mock telephony mode for development and testing.
+- AI-powered voice interaction using Google Gemini.
+- Call attempt tracking and status management.
+- Retry handling and callback processing.
+- Call transcript generation and conversation analysis.
+- Call summarization and outcome detection.
+- Post-call CRM updates.
+- Sales analytics dashboard.
+- REST API documentation using FastAPI Swagger.
 
 ---
 
 ## System Architecture
 
 ```text
-             Zoho CRM
-                 |
-                 v
-          Lead Webhook
-                 |
-                 v
-       Lead Validation
-                 |
-                 v
-         Lead Scoring
-                 |
-                 v
-           Call Queue
-                 |
-                 v
-             Dialer
-                 |
-                 v
-       Telephony Integration
-          /           \
-         v             v
-      Exotel        Mock Mode
-         |
-         v
-    AI Voice Interaction
-         |
-         v
-      Gemini AI
-         |
-         v
-   Call Processing
-         |
-         v
-   Call Intelligence
-         |
-    +----+-----+
-    |          |
-    v          v
-Call Result  Callback
-    |          |
-    +-----+----+
-          |
-          v
-     Zoho CRM Update
-          |
-          v
-    Dashboard Analytics
+              Zoho CRM
+                  |
+                  v
+             Lead Webhook
+                  |
+                  v
+           Lead Validation
+                  |
+                  v
+             Lead Scoring
+                  |
+                  v
+              Call Queue
+                  |
+                  v
+                Dialer
+                  |
+                  v
+        Telephony Integration
+             /          \
+            v            v
+         Exotel       Mock Mode
+            |
+            v
+      AI Voice Interaction
+            |
+            v
+         Gemini AI
+            |
+            v
+       Call Processing
+            |
+            v
+      Call Intelligence
+            |
+       +----+-----+
+       |          |
+       v          v
+   Call Result  Callback
+       |          |
+       +-----+----+
+             |
+             v
+        Zoho CRM Update
+             |
+             v
+      Dashboard Analytics
 ```
 
 ---
@@ -157,12 +172,12 @@ AI_Auto_Dialer/
 ## Application Workflow
 
 1. **Lead Ingestion:** Leads are received through Zoho CRM webhooks.
-2. **Lead Validation:** Phone numbers and lead information are validated.
+2. **Lead Validation:** Lead information and phone numbers are validated.
 3. **Lead Scoring:** Leads are prioritized for calling.
-4. **Queue Management:** Valid leads are added to the automated calling queue.
+4. **Queue Management:** Eligible leads are added to the calling queue.
 5. **Call Initiation:** The dialer initiates outbound calls through Exotel.
 6. **AI Interaction:** Gemini powers AI-based voice interaction.
-7. **Call Processing:** Call status, attempts, and outcomes are processed.
+7. **Call Processing:** Call attempts, statuses, and outcomes are processed.
 8. **Call Intelligence:** Conversation information is processed for summaries and insights.
 9. **CRM Synchronization:** Relevant call results are updated in Zoho CRM.
 10. **Analytics:** Calling activity is presented through the dashboard.
@@ -195,15 +210,15 @@ It is useful for local development, testing, and validating the call lifecycle.
 
 ## Live Deployment
 
-### Frontend Application
+**Frontend Application**
 
-https://ai-auto-dialer-frontend.onrender.com
+https://ai-auto-dialer-frontend.onrender.com/
 
-### Backend API
+**Backend API**
 
-https://ai-auto-dialer-backend.onrender.com
+https://ai-auto-dialer-backend.onrender.com/
 
-### Swagger API Documentation
+**Swagger API Documentation**
 
 https://ai-auto-dialer-backend.onrender.com/docs
 
@@ -327,7 +342,7 @@ For production deployment, configure it with the deployed backend URL.
 | AI Call | `/api/v1/telephony/ai-call/{queue_id}` |
 | Callback Processing | `/api/v1/dialer/callback/process-due` |
 
-For the complete interactive API reference, visit the Swagger documentation.
+For the complete interactive API reference, visit the [Swagger Documentation](https://ai-auto-dialer-backend.onrender.com/docs).
 
 ---
 
@@ -335,17 +350,17 @@ For the complete interactive API reference, visit the Swagger documentation.
 
 The project supports testing of the following workflows:
 
-- Backend API health checks
-- Lead creation and validation
-- Lead scoring and prioritization
-- Call queue creation
-- Mock telephony workflow
-- Call attempt tracking
-- Call result processing
-- Dashboard analytics
-- Frontend and backend connectivity
+- Backend API health checks.
+- Lead creation and validation.
+- Lead scoring and prioritization.
+- Call queue creation.
+- Mock telephony workflow.
+- Call attempt tracking.
+- Call result processing.
+- Dashboard analytics.
+- Frontend and backend connectivity.
 
-Live telephony functionality can also be demonstrated using a properly configured Exotel account and an authorized test number.
+Live telephony functionality can be demonstrated using a properly configured Exotel account and an authorized test number.
 
 ---
 
@@ -361,14 +376,14 @@ Live telephony functionality can also be demonstrated using a properly configure
 
 ## Future Improvements
 
-- Advanced call scheduling
-- Real-time call monitoring
-- Role-based authentication and authorization
-- Enhanced AI conversation memory
-- Advanced sales analytics
-- Background task processing using Redis and Celery
-- Improved CRM synchronization
-- Horizontal scaling for high-volume calling
+- Advanced call scheduling.
+- Real-time call monitoring.
+- Role-based authentication and authorization.
+- Enhanced AI conversation memory.
+- Advanced sales analytics.
+- Background task processing using Redis and Celery.
+- Improved CRM synchronization.
+- Horizontal scaling for high-volume calling.
 
 ---
 
@@ -390,4 +405,6 @@ GitHub: https://github.com/jaiswalritesh150-art
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+License information is subject to confirmation from Cloud Inn Tech.
+
+The project license will be updated after obtaining the necessary authorization.
